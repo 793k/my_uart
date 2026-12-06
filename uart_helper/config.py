@@ -53,8 +53,8 @@ WINDOW_TITLE = "UART 串口助手"
 WINDOW_MIN_SIZE = (900, 650)
 
 # 版本信息（左下角显示；发布新版时更新版本号与时间）
-APP_VERSION = "2.3"
-APP_UPDATE_TIME = "2026-09-08"
+APP_VERSION = "2.4"
+APP_UPDATE_TIME = "2026-12-06"
 
 # 显示设置
 DEFAULT_FONT_SIZE = 11

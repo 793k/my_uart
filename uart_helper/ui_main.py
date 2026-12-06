@@ -272,6 +272,7 @@ class MainWindow(QMainWindow):
         self.hex_rx = False
         self.hex_tx = False
         self.tool_log_enabled = False
+        self.auto_scroll_enabled = True
         self.tool_log_decoder = ToolLogDecoder()
         ensure_docs()
         self._reload_point_codes()
@@ -465,6 +466,11 @@ class MainWindow(QMainWindow):
         self.chk_pause_rx = QCheckBox("暂停")
         self.chk_pause_rx.setToolTip("暂停接收")
         h_rx1.addWidget(self.chk_pause_rx)
+        self.chk_auto_scroll = QCheckBox("自动滚动")
+        self.chk_auto_scroll.setToolTip("新数据到达时自动滚动到最新内容（取消勾选可自由查看历史）")
+        self.chk_auto_scroll.setChecked(True)
+        self.chk_auto_scroll.stateChanged.connect(self.on_auto_scroll_changed)
+        h_rx1.addWidget(self.chk_auto_scroll)
         self.chk_tool_log = QCheckBox("A5 帧解析")
         self.chk_tool_log.setToolTip("解码 A5 5A A5 tool_log 帧流 (POINT/TEXT/RAW)，非帧字节不隐藏")
         self.chk_tool_log.stateChanged.connect(self.on_tool_log_changed)
@@ -983,6 +989,10 @@ class MainWindow(QMainWindow):
         self.lbl_status.setText(msg)
         self.lbl_status.setStyleSheet(f"color: {color};")
 
+    def on_auto_scroll_changed(self, state):
+        """自动滚动开关：勾选后新数据到达自动滚到最下方"""
+        self.auto_scroll_enabled = state == Qt.CheckState.Checked.value
+
     def on_hex_rx_changed(self, state):
         """实时切换 HEX/ASCII 显示模式，保留历史数据"""
         self.hex_rx = state == Qt.CheckState.Checked.value
@@ -1104,13 +1114,17 @@ class MainWindow(QMainWindow):
 
     def _on_idle_tick(self):
         """每秒检查：更新倒计时显示；空闲超时且串口打开时自动关闭"""
-        # 实时倒计时（状态区），未启用或未开串口时清空
-        if self.idle_close_enabled and self.serial.is_open():
-            remain = self.idle_close_minutes * 60 - (time.monotonic() - self._last_activity)
-            if remain < 0:
-                remain = 0
-            m, s = divmod(int(remain), 60)
-            self.lbl_idle_countdown.setText(f"空闲自动关闭: {m:02d}:{s:02d}")
+        # 实时倒计时（左侧状态区）：勾选启用即显示，未开串口时显示待机状态
+        if self.idle_close_enabled:
+            if self.serial.is_open():
+                remain = self.idle_close_minutes * 60 - (time.monotonic() - self._last_activity)
+                if remain < 0:
+                    remain = 0
+                m, s = divmod(int(remain), 60)
+                self.lbl_idle_countdown.setText(f"空闲自动关闭: {m:02d}:{s:02d}")
+            else:
+                self.lbl_idle_countdown.setText(
+                    f"空闲自动关闭已启用 · {self.idle_close_minutes} 分钟（串口未打开）")
         else:
             if self.lbl_idle_countdown.text():
                 self.lbl_idle_countdown.setText("")
@@ -1292,6 +1306,11 @@ class MainWindow(QMainWindow):
             if block.isValid():
                 QTextCursor(block).setBlockFormat(fmt)
 
+        # 自动滚动：勾选时新内容出现即滚动到最下方
+        if self.auto_scroll_enabled:
+            bar = editor.verticalScrollBar()
+            bar.setValue(bar.maximum())
+
     def _append_tx_log(self, text: str, is_hex: bool, has_newline: bool):
         ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
         prefix = f"[{ts}] " if self.chk_tx_log_timestamp.isChecked() else ""
@@ -1399,6 +1418,7 @@ class MainWindow(QMainWindow):
             interval = cfg.get("timer_interval", str(DEFAULT_TIMER_INTERVAL))
             hex_rx = cfg.get("hex_rx", False)
             hex_tx = cfg.get("hex_tx", False)
+            auto_scroll = cfg.get("auto_scroll", True)
             tool_log = cfg.get("tool_log", False)
             ts = cfg.get("timestamp", False)
             timeout = cfg.get("timeout", False)
@@ -1428,6 +1448,7 @@ class MainWindow(QMainWindow):
                 self.chk_hex_rx.setChecked(True)
             if hex_tx:
                 self.chk_hex_tx.setChecked(True)
+            self.chk_auto_scroll.setChecked(bool(auto_scroll))
             if tool_log:
                 self.chk_tool_log.setChecked(True)
             if ts:
@@ -1464,6 +1485,7 @@ class MainWindow(QMainWindow):
                 "timer_interval": self.cmb_interval.currentText().strip(),
                 "hex_rx": self.chk_hex_rx.isChecked(),
                 "hex_tx": self.chk_hex_tx.isChecked(),
+                "auto_scroll": self.chk_auto_scroll.isChecked(),
                 "tool_log": self.chk_tool_log.isChecked(),
                 "timestamp": self.chk_timestamp.isChecked(),
                 "timeout": self.chk_timeout.isChecked(),
